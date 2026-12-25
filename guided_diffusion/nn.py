@@ -145,6 +145,10 @@ class CheckpointFunction(th.autograd.Function):
         ctx.run_function = run_function
         ctx.input_tensors = list(args[:length])
         ctx.input_params = list(args[length:])
+        # Replay stochastic layers with the same masks during recomputation.
+        ctx.cpu_rng_state = th.get_rng_state()
+        devices = {x.get_device() for x in args if x.is_cuda}
+        ctx.cuda_rng_states = {d: th.cuda.get_rng_state(d) for d in devices}
         with th.no_grad():
             output_tensors = ctx.run_function(*ctx.input_tensors)
         return output_tensors
@@ -152,7 +156,11 @@ class CheckpointFunction(th.autograd.Function):
     @staticmethod
     def backward(ctx, *output_grads):
         ctx.input_tensors = [x.detach().requires_grad_(True) for x in ctx.input_tensors]
-        with th.enable_grad():
+        # Leave the caller's RNG streams where they were before backward.
+        with th.random.fork_rng(devices=list(ctx.cuda_rng_states)), th.enable_grad():
+            th.set_rng_state(ctx.cpu_rng_state)
+            for device, state in ctx.cuda_rng_states.items():
+                th.cuda.set_rng_state(state, device)
             # Fixes a bug where the first op in run_function modifies the
             # Tensor storage in place, which is not allowed for detach()'d
             # Tensors.

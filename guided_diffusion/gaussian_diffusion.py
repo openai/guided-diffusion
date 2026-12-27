@@ -25,8 +25,13 @@ def get_named_beta_schedule(schedule_name, num_diffusion_timesteps):
     they are committed to maintain backwards compatibility.
     """
     if schedule_name == "linear":
-        # Linear schedule from Ho et al, extended to work for any number of
-        # diffusion steps.
+        # The scaled final beta is 20 / num_diffusion_timesteps. A beta of
+        # one makes the cumulative alpha zero and its reciprocal undefined.
+        if num_diffusion_timesteps <= 20:
+            raise ValueError(
+                "The linear schedule requires at least 21 diffusion steps. "
+                "Use timestep_respacing for fewer sampling steps."
+            )
         scale = 1000 / num_diffusion_timesteps
         beta_start = scale * 0.0001
         beta_end = scale * 0.02

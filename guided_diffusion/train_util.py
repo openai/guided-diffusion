@@ -207,7 +207,8 @@ class TrainLoop:
                     t, losses["loss"].detach()
                 )
 
-            loss = (losses["loss"] * weights).mean()
+            # Normalize over the whole batch, including a shorter last microbatch.
+            loss = (losses["loss"] * weights).sum() / batch.shape[0]
             log_loss_dict(
                 self.diffusion, t, {k: v * weights for k, v in losses.items()}
             )

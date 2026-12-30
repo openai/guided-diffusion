@@ -92,8 +92,12 @@ class FIDStatistics:
 
         diff = mu1 - mu2
 
+        # Equal covariances cancel exactly, even when their product is singular.
+        if np.array_equal(sigma1, sigma2) and np.isfinite(sigma1).all():
+            return diff.dot(diff)
+
         # product might be almost singular
-        covmean, _ = linalg.sqrtm(sigma1.dot(sigma2), disp=False)
+        covmean = linalg.sqrtm(sigma1.dot(sigma2))
         if not np.isfinite(covmean).all():
             msg = (
                 "fid calculation produces singular product; adding %s to diagonal of cov estimates"

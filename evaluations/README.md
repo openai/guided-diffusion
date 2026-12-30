@@ -54,6 +54,12 @@ First, generate or download a batch of samples and download the corresponding re
 
 Next, run the `evaluator.py` script. The requirements of this script can be found in [requirements.txt](requirements.txt). Pass two arguments to the script: the reference batch and the sample batch. The script will download the InceptionV3 model used for evaluations into the current working directory (if it is not already present). This file is roughly 100MB.
 
+By default, Inception Score is averaged over consecutive groups of 5,000 samples.
+If samples are sorted by class, each group may contain only a few classes.
+Pass `--inception-score-single-split` to compute the score using one class
+distribution over the entire sample batch instead. Softmax inference still runs
+in batches. Use the same split convention for all models in a comparison.
+
 The output of the script will look something like this, where the first `...` is a bunch of verbose TensorFlow logging:
 
 ```

@@ -20,6 +20,8 @@ from tqdm.auto import tqdm
 INCEPTION_V3_URL = "https://openaipublic.blob.core.windows.net/diffusion/jul-2021/ref_batches/classify_image_graph_def.pb"
 INCEPTION_V3_PATH = "classify_image_graph_def.pb"
 
+INCEPTION_SCORE_SPLIT_SIZE = 5000
+
 FID_POOL_NAME = "pool_3:0"
 FID_SPATIAL_NAME = "mixed_6/conv:0"
 
@@ -28,6 +30,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("ref_batch", help="path to reference batch npz file")
     parser.add_argument("sample_batch", help="path to sample batch npz file")
+    parser.add_argument(
+        "--inception-score-single-split",
+        action="store_true",
+        help="compute Inception Score over all samples together, regardless of their order",
+    )
     args = parser.parse_args()
 
     config = tf.ConfigProto(
@@ -52,7 +59,8 @@ def main():
     sample_stats, sample_stats_spatial = evaluator.read_statistics(args.sample_batch, sample_acts)
 
     print("Computing evaluations...")
-    print("Inception Score:", evaluator.compute_inception_score(sample_acts[0]))
+    split_size = None if args.inception_score_single_split else INCEPTION_SCORE_SPLIT_SIZE
+    print("Inception Score:", evaluator.compute_inception_score(sample_acts[0], split_size))
     print("FID:", sample_stats.frechet_distance(ref_stats))
     print("sFID:", sample_stats_spatial.frechet_distance(ref_stats_spatial))
     prec, recall = evaluator.compute_prec_recall(ref_acts[0], sample_acts[0])
@@ -176,13 +184,17 @@ class Evaluator:
         sigma = np.cov(activations, rowvar=False)
         return FIDStatistics(mu, sigma)
 
-    def compute_inception_score(self, activations: np.ndarray, split_size: int = 5000) -> float:
+    def compute_inception_score(
+        self, activations: np.ndarray, split_size: Optional[int] = INCEPTION_SCORE_SPLIT_SIZE
+    ) -> float:
         softmax_out = []
         for i in range(0, len(activations), self.softmax_batch_size):
             acts = activations[i : i + self.softmax_batch_size]
             softmax_out.append(self.sess.run(self.softmax, feed_dict={self.softmax_input: acts}))
         preds = np.concatenate(softmax_out, axis=0)
         # https://github.com/openai/improved-gan/blob/4f5d1ec5c16a7eceb206f42bfc652693601e1d5c/inception_score/model.py#L46
+        if split_size is None:
+            split_size = len(preds)
         scores = []
         for i in range(0, len(preds), split_size):
             part = preds[i : i + split_size]
